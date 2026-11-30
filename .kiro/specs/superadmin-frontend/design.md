@@ -2,13 +2,13 @@
 
 ## Overview
 
-Este documento descreve o design do **Painel Super Admin** do Easy Eats: uma SPA Angular, interna, que a equipe Easy Eats usa para administrar Clientes (estabelecimentos), Categorias, Produtos/Planos e Usuários do painel. O Painel consome quatro microsserviços Spring Boot mantidos por times diferentes (Serviço_User, Serviço_Product, Serviço_Client e Serviço_Base, este último fora de escopo) e nunca fala diretamente com eles pelo navegador: todo tráfego passa por um proxy de mesma origem (proxy do Angular em desenvolvimento, nginx em produção), o que elimina a dependência de CORS e de um gateway ainda inexistente.
+Este documento descreve o design do **Painel Super Admin** do Easy Eats: uma SPA Angular, interna, que a equipe Easy Eats usa para administrar Clientes (estabelecimentos), Categorias, Produtos/Planos e Usuários do painel. O Painel consome três microsserviços Spring Boot mantidos por times diferentes (Serviço_User, Serviço_Product e Serviço_Client) por meio do Serviço_Base, que é o API Gateway do projeto (porta 8080). O navegador nunca fala diretamente com o Gateway: todo tráfego `/api/**` passa por um proxy de mesma origem (proxy do Angular em desenvolvimento, nginx em produção) que encaminha ao Gateway, o que elimina a dependência de CORS. O Gateway valida o Token_JWT e remove o prefixo `/api/{serviço}` antes de repassar.
 
 O design cobre os 20 requisitos de `requirements.md` e respeita o Anexo A como contrato de dados. As decisões aprovadas pelo usuário já estão incorporadas: convenção de portas (User 8081, Product 8082, Base 8083, Client 8084, gateway 8080 reservado); mensagens próprias por status para o Serviço_Product; reativação apenas via campo `status` de Categoria e Produto; e os valores numéricos (debounce 300 ms, tamanhos de página 10/20/50/100 com padrão 20, snackbar de sucesso por 4 s, cobertura mínima de 80% em serviços e utilitários).
 
 ### Versão do stack
 
-A máquina de desenvolvimento tem **Node v22.21.0**, **npm 10.9.4** e **Angular CLI 21.0.3** global. A versão mais nova do Angular (22.3.0) exige Node `^22.22.3 || ^24.15.0 || >=26.0.0` — incompatível com a 22.21.0 instalada ([engines do @angular/core 22](https://www.npmjs.com/package/@angular/core)). Portanto o Painel usa **Angular 21.2.x (LTS)**, cujo requisito é Node `^20.19.0 || ^22.12.0 || >=24.0.0`, atendido pela máquina. Decorrências dessa escolha:
+A máquina de desenvolvimento tem **Node v24.14.0**, **npm 11.9.0** e **Angular CLI 21.2.3** global. A versão mais nova do Angular (22.x) exige Node `^22.22.3 || ^24.15.0 || >=26.0.0`, incompatível com a 24.14.0 instalada ([engines do @angular/core 22](https://www.npmjs.com/package/@angular/core)). Portanto o Painel usa **Angular 21.2.x (LTS)**, cujo requisito é Node `^20.19.0 || ^22.12.0 || >=24.0.0`, atendido pela máquina. Decorrências dessa escolha:
 
 - **Angular 21**: standalone components (sem NgModules), signals, novo control flow (`@if`/`@for`/`@switch`), `inject()`, rotas lazy por feature, functional guards e functional interceptors.
 - **Angular Material 21** (Material 3), tema configurável com `theme-type: color-scheme` (gera `light-dark()` nativo do CSS), alternância clara/escura por classe no `<html>`.
@@ -23,7 +23,7 @@ Conteúdo das fontes acima foi reescrito para conformidade com restrições de l
 
 1. **Isolamento de backends**: uma fachada HTTP por serviço, com modelos TS espelhando o Anexo A; telas nunca montam URLs nem conhecem detalhes de transporte.
 2. **Erros uniformes**: um Normalizador_De_Erros converte ProblemDetail (Client), Erro_Padrão_Spring (Product) e texto puro (User) em uma estrutura única.
-3. **Mesma origem**: prefixos `/api/user`, `/api/product`, `/api/client` reescritos por proxy em dev e prod.
+3. **Mesma origem**: prefixos `/api/user`, `/api/product`, `/api/client` encaminhados por proxy ao Gateway em dev e prod.
 4. **Acessibilidade e responsividade** como requisitos de primeira classe (WCAG 2.1 AA, 360–1920 px).
 5. **Testabilidade**: lógica pura (CNPJ, BRL, normalizador) isolada em utilitários e verificada por property-based testing.
 
@@ -46,11 +46,12 @@ graph TD
   CORE -->|HttpClient| PROXY
   API -->|HttpClient| PROXY
   subgraph Proxy["Proxy mesma origem (dev: Angular CLI / prod: nginx)"]
-    PROXY["/api/user -> :8081\n/api/product -> :8082\n/api/client -> :8084"]
+    PROXY["/api/** -> GATEWAY_URL"]
   end
-  PROXY --> USER["Serviço_User :8081"]
-  PROXY --> PRODUCT["Serviço_Product :8082"]
-  PROXY --> CLIENT["Serviço_Client :8084"]
+  PROXY --> GW["Serviço_Base (Gateway) :8080\nvalida JWT + StripPrefix=2"]
+  GW --> USER["Serviço_User :8081"]
+  GW --> PRODUCT["Serviço_Product :8082"]
+  GW --> CLIENT["Serviço_Client :8084"]
 ```
 
 ### Estrutura de pastas
@@ -175,21 +176,22 @@ class SessionStore {
 
 ### Core — Interceptors
 
-**`authInterceptor`** (functional): anexa `Authorization: Bearer <token>` **apenas** a requisições cujo alvo é o Serviço_User. A decisão é por serviço, configurável, usando o prefixo da URL.
+**`authInterceptor`** (functional): anexa `Authorization: Bearer <token>` a toda requisição cujo alvo é uma das URLs base da `AppConfig`, exceto o login. O Gateway exige o token em todas as rotas, menos `POST /api/user/auth/login`.
 
 ```ts
-const SERVICES_REQUIRING_AUTH = ['/api/user']; // configurável
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
+  const config = inject(APP_CONFIG);
   const session = inject(SessionStore).session();
-  const needsAuth = SERVICES_REQUIRING_AUTH.some(p => req.url.startsWith(p));
-  if (needsAuth && session?.token && !req.url.includes('/auth/login')) {
+  const isApi = [config.userBaseUrl, config.productBaseUrl, config.clientBaseUrl].some(b => req.url.startsWith(b));
+  const isLogin = req.url.startsWith(`${config.userBaseUrl}/auth/login`);
+  if (isApi && !isLogin && session?.token) {
     req = req.clone({ setHeaders: { Authorization: `Bearer ${session.token}` } });
   }
   return next(req);
 };
 ```
 
-Essa lista é configurável porque hoje só o Serviço_User valida JWT (dependências D7); quando Product/Client passarem a exigir token, basta acrescentar o prefixo.
+O token nunca é enviado a URLs fora das URLs base configuradas.
 
 **`errorInterceptor`** (functional): captura `HttpErrorResponse`, chama o `ErrorNormalizer` e re-lança um `NormalizedError`. Em status **401** de requisição autenticada, limpa a Sessão, redireciona para `/login` com `returnUrl` e mostra "Sua sessão expirou. Entre novamente." (Req. 2.7, 13). Erros sem tratamento específico da tela resultam em Notificação de erro persistente (Req. 13.8).
 
@@ -455,7 +457,7 @@ Cada propriedade da seção anterior é implementada por **um** teste de proprie
 ### Testes unitários (exemplos e casos de borda)
 
 - **Camada API** (Req. 20.1): com `HttpTestingController`, cada serviço verifica método HTTP, URL, parâmetros, cabeçalhos e corpo — incluindo login com `HttpParams` e sem corpo JSON (Req. 1.3), `size ≤ 100` no Client (Req. 18.8) e descarte de `password` (Req. 12.2).
-- **Utilitários e guardas** (Req. 20.2): `ErrorNormalizer` (exemplos por formato), `cnpjValidator`, `money.ts`, `authGuard`/`guestGuard`, `authInterceptor` (Bearer só para User), `errorInterceptor` (401 → logout + returnUrl).
+- **Utilitários e guardas** (Req. 20.2): `ErrorNormalizer` (exemplos por formato), `cnpjValidator`, `money.ts`, `authGuard`/`guestGuard`, `authInterceptor` (Bearer em todas as URLs base, exceto login e URLs externas), `errorInterceptor` (401 → logout + returnUrl).
 - Cobertura de linhas **≥ 80%** nos serviços da Camada API, Normalizador_De_Erros, Validador_CNPJ e Formatador_Monetário (Req. 20.6), configurada em `angular.json` via `coverageThresholds` do builder de teste.
 
 ### Testes de componente (Req. 20.4)

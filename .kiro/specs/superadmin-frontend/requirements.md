@@ -4,12 +4,12 @@
 
 O Easy Eats é uma plataforma SaaS para estabelecimentos de comida. Este documento especifica o **Painel Super Admin**, um front-end web interno usado pela equipe Easy Eats para administrar clientes (estabelecimentos), produtos/planos, categorias de estabelecimento e usuários do painel.
 
-O painel é um repositório novo e independente (`C:\Users\pedro_ha_rocha\Documents\superadmin-frontend`, remoto `https://github.com/PedroHenriqueAraujoRocha/superadmin-frontend.git`), construído com Angular (versão estável atual, standalone components, signals e novo control flow), Angular Material (Material 3) e TypeScript. O painel consome microsserviços Spring Boot mantidos por pessoas diferentes:
+O painel é um repositório novo e independente (pasta `superadmin-frontend` ao lado dos demais repositórios no workspace, remoto `https://github.com/PedroHenriqueAraujoRocha/superadmin-frontend.git`), construído com Angular (versão estável atual, standalone components, signals e novo control flow), Angular Material (Material 3) e TypeScript. O painel consome microsserviços Spring Boot mantidos por pessoas diferentes:
 
 - **Serviço_Product** (repositório `api-product`): categorias e produtos/planos.
 - **Serviço_Client** (repositório `EasyEats-Project/client`): clientes.
 - **Serviço_User** (repositório `joao-vitor1007/user`): autenticação JWT e usuários.
-- **Serviço_Base** (repositório `joao-vitor1007/base`): esqueleto sem endpoints; fora do escopo de integração.
+- **Serviço_Base** (repositório `joao-vitor1007/base`): API Gateway (porta 8080). É o único endereço que o Painel acessa: valida o Token_JWT e encaminha `/api/user/**`, `/api/product/**` e `/api/client/**` aos respectivos serviços, removendo o prefixo.
 
 Os requisitos estão escritos no padrão EARS. Os títulos estruturais do documento (Requirements Document, Introduction, Glossary, Requirements, Acceptance Criteria) e as palavras-chave do padrão (WHEN, WHILE, IF, THEN, WHERE, THE, SHALL) foram mantidos em inglês para preservar a estrutura verificável; o restante do texto está em português do Brasil. Os contratos de API consumidos estão resumidos no **Anexo A** e são a referência para os modelos de dados do painel.
 
@@ -45,9 +45,10 @@ Os requisitos estão escritos no padrão EARS. Os títulos estruturais do docume
 - **Validador_CNPJ**: componente do Painel que verifica formato e dígitos verificadores de um CNPJ.
 - **Formatador_Monetário**: componente do Painel que converte valores numéricos em texto no formato BRL (ex.: `R$ 1.234,56`) e converte texto digitado em valor numérico.
 - **Configuração_De_Ambiente**: conjunto de parâmetros do Painel que define a URL base de cada microsserviço.
-- **Proxy_Dev**: proxy do servidor de desenvolvimento do Angular que encaminha requisições por prefixo de serviço.
+- **Gateway**: o Serviço_Base, porta de entrada única dos microsserviços.
+- **Proxy_Dev**: proxy do servidor de desenvolvimento do Angular que encaminha as requisições `/api/**` ao Gateway.
 - **Imagem_Do_Painel**: imagem de contêiner que contém o build de produção do Painel servido por nginx.
-- **Proxy_Reverso**: configuração nginx da Imagem_Do_Painel que serve a SPA e encaminha requisições por prefixo de serviço.
+- **Proxy_Reverso**: configuração nginx da Imagem_Do_Painel que serve a SPA e encaminha as requisições `/api/**` ao Gateway.
 - **Dashboard**: página inicial do Painel com indicadores e atalhos.
 - **Indicador**: cartão do Dashboard que exibe um número derivado das listagens existentes.
 
@@ -80,7 +81,7 @@ Os requisitos estão escritos no padrão EARS. Os títulos estruturais do docume
 3. WHEN o Painel é recarregado no navegador com uma Sessão válida armazenada, THE Painel SHALL restaurar a Sessão sem exigir novo login.
 4. WHERE o Token_JWT contém a declaração `exp`, THE Painel SHALL tratar a Sessão como expirada a partir do instante indicado em `exp`.
 5. WHEN a Sessão expira, THE Painel SHALL remover a Sessão armazenada, redirecionar para a tela de login e exibir a mensagem "Sua sessão expirou. Entre novamente."
-6. WHILE existe Sessão válida, THE Camada_API SHALL incluir o cabeçalho `Authorization: Bearer <Token_JWT>` nas requisições ao Serviço_User que exigem autenticação.
+6. WHILE existe Sessão válida, THE Camada_API SHALL incluir o cabeçalho `Authorization: Bearer <Token_JWT>` em todas as requisições aos microsserviços, exceto `POST /auth/login`, já que o Gateway exige o token em todas as demais rotas.
 7. IF uma requisição autenticada recebe status 401, THEN THE Painel SHALL remover a Sessão armazenada, redirecionar para a tela de login e exibir a mensagem "Sua sessão expirou. Entre novamente."
 8. WHEN o Usuário_Admin aciona "Sair" na Topbar, THE Painel SHALL remover a Sessão armazenada e redirecionar para a tela de login.
 9. WHEN o login é concluído, THE Camada_API SHALL consultar `GET /usuarios/listar-por-nome/{username}` com o Token_JWT para confirmar a validade da Sessão, descartando o campo `password` da resposta.
@@ -327,9 +328,9 @@ Os requisitos estão escritos no padrão EARS. Os títulos estruturais do docume
 2. THE Configuração_De_Ambiente SHALL usar por padrão os prefixos relativos `/api/product`, `/api/client` e `/api/user`, de forma que o navegador envie requisições somente para a mesma origem do Painel.
 3. THE Camada_API SHALL montar todas as URLs de requisição a partir da URL base do microsserviço correspondente na Configuração_De_Ambiente.
 4. THE Camada_API SHALL representar cada DTO com os campos, tipos e valores enumerados listados no Anexo A.
-5. WHEN o servidor de desenvolvimento do Angular é iniciado, THE Proxy_Dev SHALL encaminhar cada prefixo de serviço ao endereço do microsserviço correspondente, removendo o prefixo do caminho.
-6. THE Proxy_Dev SHALL aceitar o endereço de cada microsserviço por variável de ambiente, com padrões `http://localhost:8081` (Serviço_User), `http://localhost:8082` (Serviço_Product) e `http://localhost:8084` (Serviço_Client), seguindo a convenção de portas do projeto.
-7. WHEN o endereço de um microsserviço é alterado por variável de ambiente, THE Proxy_Dev SHALL usar o novo endereço sem alteração de arquivos versionados.
+5. WHEN o servidor de desenvolvimento do Angular é iniciado, THE Proxy_Dev SHALL encaminhar as requisições `/api/**` ao Gateway preservando o caminho, já que o Gateway remove o prefixo de serviço.
+6. THE Proxy_Dev SHALL aceitar o endereço do Gateway pela variável de ambiente `GATEWAY_URL`, com padrão `http://localhost:8080`, seguindo a convenção de portas do projeto.
+7. WHEN o endereço do Gateway é alterado por variável de ambiente, THE Proxy_Dev SHALL usar o novo endereço sem alteração de arquivos versionados.
 8. THE Camada_API SHALL consultar a listagem de Clientes com `size` limitado a 100.
 
 ### Requisito 19: Empacotamento em contêiner e docker compose
@@ -340,11 +341,11 @@ Os requisitos estão escritos no padrão EARS. Os títulos estruturais do docume
 
 1. THE Imagem_Do_Painel SHALL ser construída a partir do repositório por um Dockerfile multi-estágio que gera o build de produção do Angular e o serve com nginx.
 2. THE Proxy_Reverso SHALL responder com o `index.html` da aplicação para qualquer rota que não corresponda a um arquivo estático nem a um prefixo de serviço.
-3. THE Proxy_Reverso SHALL encaminhar `/api/product`, `/api/client` e `/api/user` aos respectivos microsserviços, removendo o prefixo do caminho e preservando o cabeçalho `Authorization`.
-4. THE Imagem_Do_Painel SHALL ler o endereço de cada microsserviço de variáveis de ambiente no início do contêiner, sem necessidade de novo build.
+3. THE Proxy_Reverso SHALL encaminhar `/api/**` ao Gateway preservando o caminho e o cabeçalho `Authorization`.
+4. THE Imagem_Do_Painel SHALL ler o endereço do Gateway da variável de ambiente `GATEWAY_URL` no início do contêiner, sem necessidade de novo build.
 5. THE Proxy_Reverso SHALL servir arquivos estáticos com hash no nome com cache de longa duração e servir `index.html` sem cache.
-6. THE repositório SHALL conter um arquivo docker compose que inicia o Painel com as variáveis de endereço dos microsserviços e a porta do Painel parametrizadas.
-7. IF um microsserviço configurado está inacessível, THEN THE Proxy_Reverso SHALL responder com status 502, 503 ou 504 e continuar servindo a SPA e os demais prefixos.
+6. THE repositório SHALL conter um arquivo docker compose que inicia o Painel com o endereço do Gateway e a porta do Painel parametrizados.
+7. IF o Gateway está inacessível, THEN THE Proxy_Reverso SHALL responder com status 502, 503 ou 504 e continuar servindo a SPA.
 
 ### Requisito 20: Qualidade, testes e documentação
 
@@ -367,15 +368,15 @@ Itens que o Painel não implementa nesta entrega ou que dependem de mudanças em
 
 | # | Item | Responsável | Impacto no Painel |
 |---|------|-------------|-------------------|
-| D1 | **CORS ou API Gateway**: nenhum backend configura CORS e o gateway (porta 8080 reservada) não existe. | Todos os serviços / time do gateway | O Painel depende do Proxy_Dev e do Proxy_Reverso. Quando houver gateway, basta apontar as URLs base para ele. |
-| D2 | **Porta do Serviço_User** não configurada (padrão 8080, colide com o Serviço_Product atual e com o gateway reservado). | Repositório `joao-vitor1007/user` | Proposta: fixar 8081 conforme convenção. Até lá, a porta é ajustada por variável de ambiente no Proxy_Dev. |
-| D3 | **Porta do Serviço_Product** hoje é 8080 por padrão; a convenção prevê 8082. | Repositório `api-product` | Ajustar `SERVER_PORT` para 8082 ou sobrescrever a variável do Proxy_Dev. |
-| D4 | **`GET /usuarios` devolve `password`** em rota pública. | Repositório `joao-vitor1007/user` | O Painel descarta o campo (Requisito 12), mas o dado continua trafegando. Solicitar remoção do campo do DTO e proteção da rota. |
+| D1 | ~~**CORS ou API Gateway**~~ **Resolvido**: o Serviço_Base é o Gateway (porta 8080). | Repositório `joao-vitor1007/base` | O Proxy_Dev e o Proxy_Reverso encaminham `/api/**` ao Gateway. |
+| D2 | ~~**Porta do Serviço_User**~~ **Resolvido**: o Serviço_User usa 8081. | Repositório `joao-vitor1007/user` | Nenhum. |
+| D3 | **Porta do Serviço_Product** hoje é 8080 por padrão, igual à do Gateway; a convenção prevê 8082. | Repositório `api-product` | Rodar o Serviço_Product com `SERVER_PORT=8082` até a porta padrão ser ajustada. |
+| D4 | **`GET /usuarios/listar-por-nome/{username}` devolve `password`**. `GET /usuarios` já devolve só `{ id, username }` e o Gateway passou a exigir token. | Repositório `joao-vitor1007/user` | O Painel descarta o campo (Requisitos 2.9 e 12). Solicitar remoção do campo nessa rota. |
 | D5 | **Login com senha em query string** (`POST /auth/login?username=&password=`). | Repositório `joao-vitor1007/user` | Senha pode aparecer em logs de proxy e servidor. Solicitar aceite de corpo JSON; o Painel adaptará a Camada_API quando disponível. |
-| D6 | **Sem endpoints de edição, exclusão, papéis (roles) ou perfil super admin** de usuários; `POST /usuarios` é público. | Repositório `joao-vitor1007/user` | Qualquer usuário cadastrado acessa o Painel. Telas de edição/exclusão e controle por papel ficam pendentes. |
-| D7 | **Serviço_Product e Serviço_Client não validam o Token_JWT** (sem autenticação). | Repositórios `api-product` e `EasyEats-Project/client` | A Guarda_De_Rotas protege apenas a navegação no Painel; as APIs continuam abertas. |
+| D6 | **Sem endpoints de edição, papéis (roles) ou perfil super admin** de usuários; a exclusão só permite apagar a própria conta. Pelo Gateway, `POST /usuarios` exige token; o primeiro usuário é criado direto no Serviço_User. | Repositório `joao-vitor1007/user` | Qualquer usuário cadastrado acessa o Painel. Telas de edição/exclusão e controle por papel ficam pendentes. |
+| D7 | **Serviço_Product e Serviço_Client não validam o Token_JWT** por conta própria. O Gateway valida o token antes de encaminhar. | Repositórios `api-product` e `EasyEats-Project/client` | Protegidos quando acessados pelo Gateway; as portas diretas (8082, 8084) não devem ser expostas fora da rede interna. |
 | D8 | **Erros do Serviço_Product sem mensagem no corpo**: o padrão do Spring Boot omite `message` e erros de validação por campo. | Repositório `api-product` | O Painel usa mensagens padrão por status e mensagens contextuais por tela. Sugestão: habilitar `server.error.include-message` ou adotar ProblemDetail. |
-| D9 | **Contrato do Serviço_Base** inexistente (sem endpoints nem propósito definido). | Repositório `joao-vitor1007/base` | Nenhuma tela integrada; item de menu e telas serão especificados quando houver contrato. |
+| D9 | ~~**Contrato do Serviço_Base**~~ **Resolvido**: o Serviço_Base é o Gateway (ver Anexo A). | Repositório `joao-vitor1007/base` | Nenhuma tela própria. |
 | D10 | **Vendas, assinaturas e métricas agregadas** não possuem endpoints. | A definir | O Dashboard exibe apenas números derivados das listagens existentes (Requisito 5). Receita, assinaturas e gráficos históricos ficam pendentes. |
 | D11 | **Reativação de Cliente**: `ClientUpdateRequest` não possui `status`. | Repositório `EasyEats-Project/client` | Clientes inativados não podem ser reativados pelo Painel. |
 | D12 | **Paginação no servidor** para `GET /products`, `GET /categories` e `GET /usuarios`. | Repositórios `api-product` e `joao-vitor1007/user` | Busca, filtros e paginação dessas listas são feitos no navegador. |
@@ -427,12 +428,22 @@ Campos marcados com (RO) são somente leitura e não são enviados em `POST`/`PU
 | Método e caminho | Autenticação | Sucesso | Erros tratados |
 |---|---|---|---|
 | `POST /auth/login?username=&password=` | Pública | 200 Token_JWT em texto puro | 401, 403 |
-| `POST /usuarios` corpo `{ username, password }` | Pública | 201 sem corpo | 400, 409 (se existir) |
-| `GET /usuarios` | Pública | 200 `UsuarioDTO[]` `{ username, password }` (o Painel descarta `password`) | — |
+| `POST /usuarios` corpo `{ username, password }` | `Authorization: Bearer` (exigido pelo Gateway) | 201 sem corpo | 400, 409 (se existir) |
+| `GET /usuarios` | `Authorization: Bearer` (exigido pelo Gateway) | 200 `UsuarioResponseDTO[]` `{ id, username }` (o Painel descarta `password` caso venha) | — |
 | `GET /usuarios/listar-por-nome/{username}` | `Authorization: Bearer` | 200 `Usuario { id, username, password }` (o Painel descarta `password`) | 401, 403, 404 |
+| `DELETE /usuarios/{id}` | `Authorization: Bearer` | 204; só permite excluir a própria conta | 403, 404 (não usado pelo Painel) |
 
 - Formato de erro: texto puro ou corpo vazio.
 
-### Serviço_Base
+### Serviço_Base (Gateway, porta 8080)
 
-Sem endpoints. Fora de escopo de integração (ver D9).
+Não possui endpoints de negócio. Encaminha as rotas abaixo, removendo os dois primeiros segmentos do caminho:
+
+| Prefixo no Gateway | Destino |
+|---|---|
+| `/api/user/**` | Serviço_User (`:8081`) |
+| `/api/product/**` | Serviço_Product (`:8082`) |
+| `/api/client/**` | Serviço_Client (`:8084`) |
+
+- Somente `POST /api/user/auth/login`, `GET /actuator/health` e `OPTIONS` são públicos. As demais rotas exigem `Authorization: Bearer <Token_JWT>`.
+- Respostas do próprio Gateway: 401 sem corpo (token ausente, vencido ou inválido) e 503 em ProblemDetail (serviço de destino inacessível).

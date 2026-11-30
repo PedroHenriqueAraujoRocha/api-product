@@ -1,0 +1,83 @@
+# Implementation Plan
+
+- [x] 1. Estrutura do projeto e configuração
+  - [x] 1.1 Criar o projeto Angular 21 (standalone, SCSS, roteamento, Vitest) e instalar Angular Material, fast-check e angular-eslint
+    - _Requirements: 20.5, 20.7_
+  - [x] 1.2 Configurar `AppConfig` (InjectionToken) e environments com as URLs base `/api/user`, `/api/product` e `/api/client`
+    - _Requirements: 18.1, 18.2, 18.3_
+  - [x] 1.3 Criar `proxy.conf.js` encaminhando `/api/**` ao Gateway (`GATEWAY_URL`, padrão `http://localhost:8080`)
+    - _Requirements: 18.5, 18.6, 18.7_
+  - [x] 1.4 Configurar locale pt-BR, tokens de design e tema Material 3 claro/escuro
+    - _Requirements: 4.1, 4.4, 17.1, 17.2_
+
+- [x] 2. Utilitários puros e validadores
+  - [x] 2.1 Implementar `cnpj.ts` (normalizar, mascarar, calcular e validar DV) e `cnpjValidator`
+    - _Requirements: 7.3, 7.4_
+  - [x]* 2.2 Testes de propriedade de CNPJ (Propriedades 1 e 2)
+    - _Requirements: 7.14, 7.15_
+  - [x] 2.3 Implementar `money.ts` (formatar e converter BRL)
+    - _Requirements: 10.6, 11.4_
+  - [x]* 2.4 Teste de propriedade do formatador monetário (Propriedade 3)
+    - _Requirements: 11.14_
+  - [x] 2.5 Implementar `phoneValidator`, `passwordMatchValidator` e `query-params.ts`
+    - _Requirements: 7.5, 12.6, 6.2_
+
+- [x] 3. Erros, sessão e HTTP
+  - [x] 3.1 Implementar `normalizeError` (ProblemDetail, Erro_Padrão_Spring, texto, vazio, malformado, rede)
+    - _Requirements: 13.1–13.7_
+  - [x]* 3.2 Testes unitários e de propriedade do normalizador (Propriedade 4)
+    - _Requirements: 13.7, 20.2, 20.3_
+  - [x] 3.3 Implementar `SessionStore` (localStorage, decodificação de `exp`) e `AuthService`
+    - _Requirements: 1.4, 1.8, 2.3, 2.4, 2.5, 2.8, 2.9_
+  - [x] 3.4 Implementar `authInterceptor` (Bearer em todas as URLs base, exceto login) e `errorInterceptor` (401 → logout)
+    - _Requirements: 2.6, 2.7, 13.8_
+  - [x] 3.5 Implementar `authGuard` e `guestGuard`
+    - _Requirements: 2.1, 2.2_
+  - [x]* 3.6 Testes de guards e interceptors
+    - _Requirements: 20.2_
+  - [x] 3.7 Implementar `NotificationService` (sucesso 4 s, erro persistente, live region)
+    - _Requirements: 13.8, 13.9, 16.5_
+
+- [x] 4. Camada API
+  - [x] 4.1 Modelos TS do Anexo A
+    - _Requirements: 18.4_
+  - [x] 4.2 `UserApi` (login com HttpParams e sem corpo, descarte de `password`)
+    - _Requirements: 1.3, 2.9, 12.2, 12.7_
+  - [x] 4.3 `ProductApi` (produtos e categorias, sem campos somente leitura no corpo)
+    - _Requirements: 9.4, 9.5, 10.2, 10.3, 11.5, 11.6_
+  - [x] 4.4 `ClientApi` (paginação, `size` ≤ 100, CNPJ normalizado)
+    - _Requirements: 6.2, 7.6, 7.10, 18.8_
+  - [x]* 4.5 Testes da Camada API com HttpTestingController e teste de propriedade do descarte de senha (Propriedade 5)
+    - _Requirements: 12.3, 20.1, 20.3_
+
+- [x] 5. Componentes compartilhados e layout
+  - [x] 5.1 PageHeader, EmptyState, SkeletonRows, StatusChip, ConfirmDialog, pipes `cnpjMask`, `brl`, `statusLabel`
+    - _Requirements: 6.11, 14.3, 14.4, 14.5, 17.3_
+  - [x] 5.2 `unsavedChangesGuard` e utilitário de foco no primeiro campo inválido
+    - _Requirements: 14.1, 14.2_
+  - [x] 5.3 Shell (Sidebar recolhível/drawer, Topbar, link "Pular para o conteúdo"), ThemeService, TitleStrategy e página 404
+    - _Requirements: 3.1–3.8, 4.1–4.3, 16.6, 16.7_
+
+- [x] 6. Telas
+  - [x] 6.1 Login
+    - _Requirements: 1.1–1.9_
+  - [x] 6.2 Dashboard
+    - _Requirements: 5.1–5.8_
+  - [x] 6.3 Clientes: listagem, formulário e detalhe
+    - _Requirements: 6.1–6.11, 7.1–7.13, 8.1–8.8_
+  - [x] 6.4 Categorias: listagem e formulário
+    - _Requirements: 9.1–9.12_
+  - [x] 6.5 Produtos: listagem e formulário
+    - _Requirements: 10.1–10.8, 11.1–11.13_
+  - [x] 6.6 Usuários: listagem e cadastro
+    - _Requirements: 12.1, 12.4–12.9_
+  - [x]* 6.7 Testes de componente (login, listagem e formulário de Clientes, formulário de Produto, inativação de Categoria com 409)
+    - _Requirements: 20.4_
+
+- [x] 7. Empacotamento e documentação
+  - [x] 7.1 Dockerfile multi-estágio, template nginx (`GATEWAY_URL`), compose e `.dockerignore`
+    - _Requirements: 19.1–19.7_
+  - [x] 7.2 Cobertura mínima de 80% e lint sem erros
+    - _Requirements: 20.6, 20.7_
+  - [x] 7.3 README em português
+    - _Requirements: 20.8_

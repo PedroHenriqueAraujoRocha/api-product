@@ -228,6 +228,35 @@ get(id: string) / create(body: ClientRequest) / update(id, body: ClientUpdateReq
 
 Montagem de query params é centralizada em `util/query-params.ts` (omite chaves vazias/nulas; Req. 6.2, 6.4).
 
+### Estabelecimentos e histórico de planos
+
+Um Cliente tem vários Estabelecimentos; cada Estabelecimento usa um Produto por vez. As trocas de Produto ficam no Histórico_De_Planos (Req. 21 e 22).
+
+```
+Cliente (client_db) 1 ──── N Estabelecimento (client_db) N ──── 1 Produto (product_db)
+                                   │
+                                   └── 1 ──── N Período do plano (historico)
+```
+
+**Onde fica cada dado**
+- O Serviço_Client guarda `establishment` e `establishment_plan_history` (migration Flyway V2), com chave estrangeira para `client`.
+- O Produto vive em outro serviço e outro banco: o Estabelecimento guarda só `produtoId`, sem chave estrangeira. O Serviço_Client não chama o Serviço_Product. O Painel só oferece Produtos ATIVOS e cruza os dados na tela (`GET /products`). Produtos nunca são apagados, só inativados, então a referência não fica órfã.
+
+**Regras no Serviço_Client** (`EstablishmentService`)
+- Cadastro: exige Cliente ATIVO (senão 409), cria o Estabelecimento ATIVO e abre o primeiro período do histórico com a data de cadastro.
+- Edição: só de Estabelecimento ATIVO (senão 409). Se o `produtoId` mudou, fecha o período em aberto com `saveAndFlush` e só depois abre o novo, com a mesma data e hora. A ordem importa: o índice único parcial `uk_plan_history_open` permite um único período aberto por Estabelecimento, e o Hibernate executa inserts antes de updates no mesmo flush.
+- Inativação: marca INATIVO e fecha o período em aberto. É idempotente.
+- Inativar um Cliente chama `inactivateAllOfClient`, na mesma transação.
+- `GET /client/establishments/by-product` conta Estabelecimentos ATIVOS por `produtoId`.
+
+**Painel**
+- `ClientApi` ganha `listEstablishments`, `getEstablishment`, `createEstablishment`, `updateEstablishment`, `deleteEstablishment`, `planHistory` e `productUsage`. O corpo é montado em `establishmentBody`: textos vazios viram `null` e a UF vai em maiúsculas.
+- Rotas: `/clientes/:id/estabelecimentos/novo` e `/clientes/:id/estabelecimentos/:estabelecimentoId/editar`, ambas com `unsavedChangesGuard`.
+- `EstablishmentsSectionComponent` (no detalhe do Cliente): carrega Estabelecimentos e Produtos em paralelo (`forkJoin`). A falha dos Produtos não impede a lista: o rótulo cai para "Produto #id".
+- `EstablishmentFormPage`: o campo Produto agrupa os ativos por Categoria (`mat-optgroup`), ordenados BASIC, PLUS, PREMIUM. Na edição, se o Produto atual não está entre os ativos, ele aparece como opção extra (identificado como inativo) e é aceito pelo validador só enquanto não for trocado.
+- `PlanHistoryDialogComponent`: carrega o histórico ao abrir e marca "Atual" no período sem data de fim.
+- Dashboard: o uso por Produto é cruzado com o Plano de cada Produto para somar Estabelecimentos por Plano. Se o Serviço_Client falhar, só esses cartões mostram erro.
+- Produtos: antes do Diálogo_De_Confirmação, `productUsage()` informa quantos Estabelecimentos ativos usam o Produto. A consulta é "melhor esforço": se falhar, o diálogo abre sem o aviso.
 ### Layout — Shell
 
 - **`ShellComponent`**: `mat-sidenav-container` com Sidebar + Topbar + `<router-outlet>`. Primeiro elemento focável é o link "Pular para o conteúdo" (Req. 16.6).
@@ -328,6 +357,24 @@ interface PageResponse<T> {
 }
 
 interface UserModel { username: string; }   // password é sempre descartado na Camada API
+
+interface EstablishmentDto {
+  id: string;                 // UUID
+  clientId: string;
+  nome: string;               // <= 150
+  cidade?: string;            // <= 100
+  uf?: string;                // 2 letras, maiúsculas
+  telefone?: string;          // <= 20
+  produtoId: number;          // Produto atual, no Serviço_Product
+  status: Status;
+  dataCadastro: string;       // ISO Instant
+  dataAtualizacao: string;
+}
+
+type EstablishmentInput = Pick<EstablishmentDto, 'nome' | 'cidade' | 'uf' | 'telefone' | 'produtoId'>;
+
+interface PlanHistoryEntry { produtoId: number; dataInicio: string; dataFim: string | null; } // null = período atual
+interface ProductUsage { produtoId: number; total: number; }                                  // Estabelecimentos ATIVOS
 ```
 
 ### Modelo de erro
@@ -377,6 +424,7 @@ Tokens em `styles/_tokens.scss`, consumidos pelo tema Material 3 e pelos compone
 - **Listas** (Clientes, Categorias, Produtos, Usuários): `PageHeader` + barra de filtros + `DataTable`. Estados: loading (Skeleton), vazio-sem-filtro (ação de cadastro), vazio-com-filtro (limpar filtros), erro (mensagem + repetir). Em mobile, cartões empilhados (Req. 15.2).
 - **Formulários**: página dedicada para Cliente e Produto (mais campos); Categoria e Usuário podem usar página simples. Coluna única em mobile (Req. 15.3), toque mínimo 44×44 px (Req. 15.4).
 - **Detalhe**: Cliente tem página de detalhe (Req. 8). Demais entidades abrem edição direta.
+- **Estabelecimentos** de um Cliente vêm numa lista única (sem paginação), porque um Cliente tem poucos.
 - **Clientes** usam paginação **no servidor**; **Categorias, Produtos e Usuários** fazem busca/filtro/paginação **no navegador** (listas completas — D12, Req. 9.2, 10.4, 12.4).
 
 

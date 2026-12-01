@@ -81,3 +81,23 @@
     - _Requirements: 20.6, 20.7_
   - [x] 7.3 README em português
     - _Requirements: 20.8_
+
+- [x] 8. Estabelecimentos e histórico de planos
+  - [x] 8.1 Serviço_Client: migration V2 (`establishment`, `establishment_plan_history`), entidades, repositórios e `EstablishmentService` com histórico de planos
+    - _Requirements: 21.6, 21.8, 21.9, 21.14, 22.1–22.4, 22.7_
+  - [x] 8.2 Serviço_Client: endpoints de Estabelecimentos, histórico e uso por Produto; inativar Cliente inativa os Estabelecimentos
+    - _Requirements: 8.9, 21.12, 21.13, 22.5_
+  - [x] 8.3 Serviço_Client: `GlobalExceptionHandler` com `@Order(HIGHEST_PRECEDENCE)` para o 400 voltar a trazer `errors` por campo
+    - _Requirements: 13.10, 21.15_
+  - [x] 8.4 Camada API: modelos e métodos de Estabelecimentos no `ClientApi`
+    - _Requirements: 18.4, 21.2_
+  - [x] 8.5 Seção "Estabelecimentos" no detalhe do Cliente (lista, produto cruzado, estado vazio, cartões no celular, inativação)
+    - _Requirements: 21.1–21.3, 21.8, 21.12–21.14, 21.16_
+  - [x] 8.6 Formulário de Estabelecimento (produtos ativos por Categoria, produto atual inativo, aviso de troca de plano)
+    - _Requirements: 21.4–21.7, 21.9–21.11, 21.15_
+  - [x] 8.7 Diálogo do histórico de planos
+    - _Requirements: 22.5, 22.6_
+  - [x] 8.8 Dashboard: Estabelecimentos ativos (total e por Plano); aviso de uso ao inativar Produto; mensagem de cascata ao inativar Cliente
+    - _Requirements: 5.9, 5.10, 8.6, 11.15, 11.16_
+  - [x] 8.9 Testes: serviço e controller (client), API, formulário, seção, produto e Dashboard (painel), e `scripts/smoke-test.ps1` no Docker
+    - _Requirements: 20.1, 20.4_

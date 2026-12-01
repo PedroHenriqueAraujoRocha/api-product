@@ -39,6 +39,8 @@ Os requisitos estão escritos no padrão EARS. Os títulos estruturais do docume
 - **Cliente**: empresa (estabelecimento) cliente da Easy Eats, gerenciada pelo Serviço_Client.
 - **Categoria**: tipo de estabelecimento (ex.: Pizzaria, Food Truck, Sushi), gerenciado pelo Serviço_Product.
 - **Produto**: plano Easy Eats oferecido para uma Categoria, gerenciado pelo Serviço_Product.
+- **Estabelecimento**: unidade de um Cliente (ex.: uma das lojas da empresa) que usa um Produto. Um Cliente tem vários Estabelecimentos, e cada Estabelecimento usa um Produto por vez. Gerenciado pelo Serviço_Client.
+- **Histórico_De_Planos**: lista dos períodos em que um Estabelecimento usou cada Produto. O período em aberto (sem data de fim) é o plano atual.
 - **Plano**: identificador de Produto, com os valores `BASIC`, `PLUS` ou `PREMIUM`.
 - **CNPJ**: identificador de empresa com 14 caracteres (12 alfanuméricos seguidos de 2 dígitos verificadores numéricos), aceito com ou sem a máscara `XX.XXX.XXX/XXXX-XX`.
 - **CNPJ_Normalizado**: CNPJ sem caracteres de máscara e com letras em maiúsculas.
@@ -127,6 +129,9 @@ Os requisitos estão escritos no padrão EARS. Os títulos estruturais do docume
 7. WHEN o Usuário_Admin aciona a ação "Atualizar" do Dashboard, THE Dashboard SHALL recarregar todos os Indicadores e exibir o horário da última atualização.
 8. WHEN o Usuário_Admin aciona um Indicador de Clientes, THE Painel SHALL abrir a listagem de Clientes já filtrada pelo status correspondente.
 
+9. THE Dashboard SHALL exibir os Indicadores de Estabelecimentos ativos: o total e a quantidade por Plano (BASIC, PLUS e PREMIUM).
+10. THE Dashboard SHALL calcular os Indicadores de Estabelecimentos cruzando GET /client/establishments/by-product com o Plano de cada Produto obtido em GET /products.
+
 ### Requisito 6: Listagem de Clientes
 
 **User Story:** Como Usuário_Admin, quero listar e filtrar clientes com paginação, para que eu encontre rapidamente um estabelecimento.
@@ -178,9 +183,11 @@ Os requisitos estão escritos no padrão EARS. Os títulos estruturais do docume
 3. IF `GET /client/{id}` responde com status 404, THEN THE Painel SHALL exibir a mensagem "Cliente não encontrado" com link para a listagem de Clientes.
 4. WHILE o Cliente exibido possui status ATIVO, THE Painel SHALL oferecer as ações "Editar" e "Inativar" no detalhe e na listagem.
 5. WHILE o Cliente exibido possui status INATIVO, THE Painel SHALL ocultar a ação "Inativar" e exibir a informação de que o Serviço_Client não oferece reativação.
-6. WHEN o Usuário_Admin aciona "Inativar" em um Cliente, THE Painel SHALL exibir um Diálogo_De_Confirmação com a razão social do Cliente e os botões "Cancelar" e "Inativar".
+6. WHEN o Usuário_Admin aciona "Inativar" em um Cliente, THE Painel SHALL exibir um Diálogo_De_Confirmação com a razão social do Cliente, o aviso de que os Estabelecimentos dele também serão inativados e os botões "Cancelar" e "Inativar".
 7. WHEN o Usuário_Admin confirma o Diálogo_De_Confirmação de Inativação de Cliente, THE Camada_API SHALL enviar `DELETE /client/{id}`.
 8. WHEN o Serviço_Client responde à Inativação com status 204, THE Painel SHALL exibir a Notificação "Cliente inativado" e atualizar o status exibido para INATIVO.
+
+9. WHEN um Cliente é inativado, THE Serviço_Client SHALL inativar todos os Estabelecimentos ativos dele e encerrar o período do plano em uso de cada um no Histórico_De_Planos.
 
 ### Requisito 9: Categorias
 
@@ -236,6 +243,9 @@ Os requisitos estão escritos no padrão EARS. Os títulos estruturais do docume
 12. WHEN o Serviço_Product responde à Inativação de Produto com status 204, THE Painel SHALL exibir a Notificação "Produto inativado" e atualizar o status exibido para INATIVO.
 13. IF `GET /products/{id}` responde com status 404, THEN THE Painel SHALL exibir a mensagem "Produto não encontrado" com link para a listagem de Produtos.
 14. FOR ALL valores monetários maiores ou iguais a zero com até duas casas decimais, formatar com o Formatador_Monetário e em seguida converter de volta SHALL produzir o valor de origem (propriedade de ida e volta).
+
+15. WHEN o Usuário_Admin aciona "Inativar" em um Produto usado por Estabelecimentos ativos, THE Painel SHALL incluir no Diálogo_De_Confirmação a quantidade de Estabelecimentos ativos que usam o Produto, sem impedir a Inativação.
+16. IF o Serviço_Client não responde à consulta de uso do Produto, THEN THE Painel SHALL exibir o Diálogo_De_Confirmação sem o aviso e permitir a Inativação.
 
 ### Requisito 12: Usuários
 
@@ -362,6 +372,42 @@ Os requisitos estão escritos no padrão EARS. Os títulos estruturais do docume
 7. THE repositório SHALL conter configuração de lint executável por comando documentado, e a verificação de lint SHALL terminar sem erros.
 8. THE repositório SHALL conter um README em português do Brasil que descreve pré-requisitos, instalação, execução em desenvolvimento com Proxy_Dev, variáveis de ambiente, execução dos testes e do lint, build e execução com Docker e docker compose, e a lista de dependências de outros times.
 
+### Requisito 21: Estabelecimentos de um Cliente
+
+**User Story:** Como Usuário_Admin, quero cadastrar os estabelecimentos de cada cliente e escolher o produto que cada um usa, para saber quem usa qual plano.
+
+#### Acceptance Criteria
+
+1. THE Painel SHALL exibir no detalhe do Cliente a seção "Estabelecimentos", listando nome, local (cidade e UF), Produto (Categoria, Plano e preço), status e ações.
+2. THE Camada_API SHALL obter os Estabelecimentos por `GET /client/{clientId}/establishments` e os dados de cada Produto cruzando `produtoId` com `GET /products`.
+3. IF a lista de Produtos não puder ser carregada, THEN THE Painel SHALL listar os Estabelecimentos exibindo "Produto #{id}" e um aviso de que os planos aparecem só com o número.
+4. THE Painel SHALL exibir no formulário de Estabelecimento os campos nome (obrigatório, máximo 150 caracteres), cidade (opcional, máximo 100), UF (opcional, uma das 27 siglas), telefone (opcional, máximo 20 caracteres, mesma regra do telefone do Cliente) e Produto (seleção obrigatória).
+5. THE Painel SHALL listar no campo Produto somente Produtos ATIVOS, agrupados por Categoria, e SHALL permitir que dois Estabelecimentos do mesmo Cliente usem o mesmo Produto.
+6. WHEN o Usuário_Admin envia um formulário de cadastro de Estabelecimento válido, THE Camada_API SHALL enviar `POST /client/{clientId}/establishments`.
+7. WHEN o Serviço_Client responde ao cadastro com status 201, THE Painel SHALL exibir a Notificação "Estabelecimento cadastrado com sucesso" e voltar ao detalhe do Cliente.
+8. WHILE o Cliente está INATIVO, THE Painel SHALL ocultar a ação de cadastrar Estabelecimento, e THE Serviço_Client SHALL recusar o cadastro com status 409.
+9. WHEN o Usuário_Admin envia um formulário de edição de Estabelecimento válido, THE Camada_API SHALL enviar `PUT /client/{clientId}/establishments/{id}`, e THE Painel SHALL exibir a Notificação "Estabelecimento atualizado com sucesso".
+10. WHILE o Produto atual do Estabelecimento em edição está INATIVO, THE Painel SHALL exibi-lo identificado como inativo, permitir mantê-lo e permitir trocá-lo somente por um Produto ATIVO.
+11. WHEN o Usuário_Admin escolhe um Produto diferente do atual na edição, THE Painel SHALL informar que a troca será registrada no Histórico_De_Planos.
+12. WHEN o Usuário_Admin aciona "Inativar" em um Estabelecimento ATIVO, THE Painel SHALL exibir um Diálogo_De_Confirmação com o nome do Estabelecimento e, ao confirmar, THE Camada_API SHALL enviar `DELETE /client/{clientId}/establishments/{id}`.
+13. WHEN o Serviço_Client responde à Inativação com status 204, THE Painel SHALL exibir a Notificação "Estabelecimento inativado" e atualizar o status exibido para INATIVO.
+14. THE Painel SHALL oferecer as ações "Editar" e "Inativar" somente para Estabelecimentos ATIVOS, e THE Serviço_Client SHALL recusar a edição de um Estabelecimento INATIVO com status 409.
+15. IF o Serviço_Client responde ao cadastro ou à edição com status 400 contendo `errors`, THEN THE Painel SHALL exibir cada mensagem junto ao campo correspondente.
+16. WHILE o Painel é exibido em Viewport_Móvel, THE Painel SHALL apresentar cada Estabelecimento como cartão empilhado com os campos principais e as ações.
+
+### Requisito 22: Histórico de planos do Estabelecimento
+
+**User Story:** Como Usuário_Admin, quero ver por quais produtos cada estabelecimento já passou, para acompanhar trocas de plano.
+
+#### Acceptance Criteria
+
+1. WHEN um Estabelecimento é cadastrado, THE Serviço_Client SHALL abrir no Histórico_De_Planos um período com o Produto escolhido e a data de início igual à data de cadastro.
+2. WHEN o Produto de um Estabelecimento é trocado, THE Serviço_Client SHALL encerrar o período em aberto e abrir um novo com a mesma data e hora, de modo que os períodos sejam contíguos.
+3. WHEN um Estabelecimento é inativado, THE Serviço_Client SHALL encerrar o período em aberto.
+4. THE Serviço_Client SHALL manter no máximo um período em aberto por Estabelecimento.
+5. WHEN o Usuário_Admin aciona o histórico de um Estabelecimento, THE Painel SHALL obter `GET /client/{clientId}/establishments/{id}/plan-history` e exibir, em diálogo, o Produto, a data de início e a data de fim de cada período, mais recente primeiro, indicando "Atual" no período em aberto.
+6. THE Painel SHALL oferecer o histórico também para Estabelecimentos INATIVOS.
+7. WHEN um Estabelecimento é editado sem troca de Produto, THE Serviço_Client SHALL manter o Histórico_De_Planos inalterado.
 ## Fora de escopo / dependências de outros times
 
 Itens que o Painel não implementa nesta entrega ou que dependem de mudanças em repositórios de colegas:
@@ -380,6 +426,9 @@ Itens que o Painel não implementa nesta entrega ou que dependem de mudanças em
 | D10 | **Vendas, assinaturas e métricas agregadas** não possuem endpoints. | A definir | O Dashboard exibe apenas números derivados das listagens existentes (Requisito 5). Receita, assinaturas e gráficos históricos ficam pendentes. |
 | D11 | **Reativação de Cliente**: `ClientUpdateRequest` não possui `status`. | Repositório `EasyEats-Project/client` | Clientes inativados não podem ser reativados pelo Painel. |
 | D12 | **Paginação no servidor** para `GET /products`, `GET /categories` e `GET /usuarios`. | Repositórios `api-product` e `joao-vitor1007/user` | Busca, filtros e paginação dessas listas são feitos no navegador. |
+| D13 | **Reativação de Estabelecimento**: o Serviço_Client só inativa (`DELETE`), como faz com Cliente. | Repositório `EasyEats-Project/client` | Estabelecimentos inativados não podem ser reativados pelo Painel; para voltar a usar um plano, cadastra-se um novo. |
+| D14 | **O Produto de um Estabelecimento é só uma referência (`produtoId`)**: o Serviço_Client não consulta o Serviço_Product, que está em outro banco. | Repositórios `EasyEats-Project/client` e `api-product` | O Painel só oferece Produtos ATIVOS e cruza os dados na tela. Produtos nunca são apagados (só inativados), então a referência não fica órfã. |
+| D15 | **O Histórico_De_Planos guarda só o Produto e o período**, sem copiar nome ou preço da época. | Repositório `EasyEats-Project/client` | O Painel mostra o nome e o preço atuais do Produto; mudanças de preço ao longo do tempo não ficam registradas. |
 
 Também fora de escopo nesta entrega: internacionalização para outros idiomas, recuperação de senha, auditoria de ações, upload de arquivos e publicação (deploy) em nuvem.
 
@@ -423,6 +472,23 @@ Campos marcados com (RO) são somente leitura e não são enviados em `POST`/`PU
 - **PageResponse<T>**: `content: T[]`, `page: number`, `size: number`, `totalElements: number`, `totalPages: number`.
 - Formato de erro: ProblemDetail (`title`, `status`, `detail`, `errors?: Record<campo, mensagem>`).
 
+**Estabelecimentos** (rotas abaixo de `/client`):
+
+| Método e caminho | Sucesso | Erros tratados |
+|---|---|---|
+| `POST /client/{clientId}/establishments` | 201 `EstablishmentResponse` (sempre ATIVO) | 400, 404 cliente, 409 cliente inativo |
+| `GET /client/{clientId}/establishments?status=` | 200 `EstablishmentResponse[]` (por nome, sem paginação) | 400 status inválido, 404 |
+| `GET /client/{clientId}/establishments/{id}` | 200 `EstablishmentResponse` (inclui INATIVOS) | 404 |
+| `PUT /client/{clientId}/establishments/{id}` | 200 `EstablishmentResponse` | 400, 404, 409 estabelecimento inativo |
+| `DELETE /client/{clientId}/establishments/{id}` | 204 (Inativação; encerra o plano atual) | 404 |
+| `GET /client/{clientId}/establishments/{id}/plan-history` | 200 `PlanHistoryEntry[]` (mais recente primeiro) | 404 |
+| `GET /client/establishments/by-product` | 200 `ProductUsage[]` (Estabelecimentos ATIVOS por Produto, de todos os Clientes) | — |
+
+- **EstablishmentRequest**: `nome: string` (obrigatório, ≤ 150), `cidade?: string` (≤ 100), `uf?: string` (2 letras), `telefone?: string` (≤ 20; dígitos, espaços e `+ ( ) -`), `produtoId: number` (obrigatório, > 0).
+- **EstablishmentResponse**: `id: string` (UUID), `clientId: string`, `nome`, `cidade`, `uf` (maiúsculas), `telefone`, `produtoId: number`, `status: "ATIVO" | "INATIVO"`, `dataCadastro`, `dataAtualizacao` (ISO Instant).
+- **PlanHistoryEntry**: `produtoId: number`, `dataInicio: string`, `dataFim: string | null` (nulo no período atual).
+- **ProductUsage**: `produtoId: number`, `total: number`.
+- Inativar um Cliente (`DELETE /client/{id}`) inativa também os Estabelecimentos dele.
 ### Serviço_User (URL base padrão `/api/user`)
 
 | Método e caminho | Autenticação | Sucesso | Erros tratados |

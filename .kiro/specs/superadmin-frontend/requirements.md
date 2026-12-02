@@ -416,7 +416,7 @@ Itens que o Painel não implementa nesta entrega ou que dependem de mudanças em
 |---|------|-------------|-------------------|
 | D1 | ~~**CORS ou API Gateway**~~ **Resolvido**: o Serviço_Base é o Gateway (porta 8080). | Repositório `joao-vitor1007/base` | O Proxy_Dev e o Proxy_Reverso encaminham `/api/**` ao Gateway. |
 | D2 | ~~**Porta do Serviço_User**~~ **Resolvido**: o Serviço_User usa 8081. | Repositório `joao-vitor1007/user` | Nenhum. |
-| D3 | **Porta do Serviço_Product** hoje é 8080 por padrão, igual à do Gateway; a convenção prevê 8082. | Repositório `api-product` | Rodar o Serviço_Product com `SERVER_PORT=8082` até a porta padrão ser ajustada. |
+| D3 | ~~**Porta do Serviço_Product**~~ **Resolvido**: o Serviço_Product usa 8082 por padrão. | Repositório `api-product` | Nenhum. |
 | D4 | **`GET /usuarios/listar-por-nome/{username}` devolve `password`**. `GET /usuarios` já devolve só `{ id, username }` e o Gateway passou a exigir token. | Repositório `joao-vitor1007/user` | O Painel descarta o campo (Requisitos 2.9 e 12). Solicitar remoção do campo nessa rota. |
 | D5 | **Login com senha em query string** (`POST /auth/login?username=&password=`). | Repositório `joao-vitor1007/user` | Senha pode aparecer em logs de proxy e servidor. Solicitar aceite de corpo JSON; o Painel adaptará a Camada_API quando disponível. |
 | D6 | **Sem endpoints de edição, papéis (roles) ou perfil super admin** de usuários; a exclusão só permite apagar a própria conta. Pelo Gateway, `POST /usuarios` exige token; o primeiro usuário é criado direto no Serviço_User. | Repositório `joao-vitor1007/user` | Qualquer usuário cadastrado acessa o Painel. Telas de edição/exclusão e controle por papel ficam pendentes. |
